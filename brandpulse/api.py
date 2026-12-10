@@ -62,6 +62,7 @@ from config import (
     GROQ_MAX_TOKENS,
 )
 
+from intelligence import router as intelligence_router
 
 # =============================================================================
 # FASTAPI APP
@@ -71,6 +72,7 @@ app = FastAPI(
     title="BrandPulse API",
     version="5.0.0",
 )
+app.include_router(intelligence_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -393,40 +395,45 @@ def _tokenize(value: str) -> list[str]:
     return result
 
 
+
 def _profile_terms(brand: BrandConfig) -> list[str]:
     """
-    Extract meaningful semantic terms from the complete brand profile.
-
-    These terms are used for relevance analysis and Groq prompting.
+    Extract business-relevance terms.
+    Only business identity, industry, products and services belong here.
+    Audience, tone and competitor names must not establish post relevance.
     """
-
     fields = [
         brand.name,
-        brand.description,
-        brand.audience,
         brand.industry or "",
-        brand.tone,
-        " ".join(brand.competitors or []),
-        " ".join(brand.hashtags or []),
+        brand.description or "",
     ]
 
-    combined = " ".join(
+    terms = _tokenize(" ".join(
         _clean_text(field)
         for field in fields
         if field
-    )
+    ))
 
-    terms = _tokenize(combined)
-
-    # Explicit hashtags are always important.
+    # Explicit brand hashtags can also support relevance matching.
     for hashtag in _normalize_hashtags(brand.hashtags):
-
-        bare = hashtag.lstrip("#")
-
-        if bare and bare not in terms:
-            terms.insert(0, bare)
+        hashtag_terms = _tokenize(hashtag.lstrip("#"))
+        for term in hashtag_terms:
+            if term not in terms:
+                terms.append(term)
 
     return terms[:60]
+
+
+def _extract_profile_search_terms(brand: BrandConfig) -> list[str]:
+    """
+    Use only hashtags explicitly supplied by the user.
+
+    Do not silently convert ordinary profile words into search hashtags.
+    AI-generated search suggestions can be introduced separately.
+    """
+
+    return _normalize_hashtags(brand.hashtags)[:10]
+
 
 
 def _tone_instruction(tone: str) -> str:
@@ -496,11 +503,23 @@ def _tone_instruction(tone: str) -> str:
 
 def _extract_profile_search_terms(brand: BrandConfig) -> list[str]:
     """
-    Return only target hashtags explicitly supplied by the user.
-    Brand descriptions, industries, competitors, and audience text must
-    never silently become Instagram search targets.
+    Derive Instagram hashtag searches from the submitted brand profile.
     """
-    return _normalize_hashtags(brand.hashtags)[:10]
+    profile_terms = [
+        term
+        for value in (
+            brand.industry,
+            brand.description,
+            " ".join(brand.competitors or []),
+            brand.audience,
+        )
+        for term in _tokenize(value or "")
+    ]
+    search_inputs = [
+        *(brand.hashtags or []),
+        *(f"#{term}" for term in profile_terms),
+    ]
+    return _normalize_hashtags(search_inputs)[:10]
 
 
 # =============================================================================
@@ -978,19 +997,213 @@ def _fetch_apify(hashtags):
         No fake/demo posts are created.
     """
 
-    try:
-        from apify_client import ApifyClient
-    except ImportError as exc:
-        return [], (
-            "apify-client package is not installed: "
-            f"{exc}"
-        )
-
     if not APIFY_API_TOKEN:
         return [], "APIFY_API_TOKEN is missing."
 
     if not APIFY_ACTOR_ID:
         return [], "APIFY_ACTOR_ID is missing."
+
+    api_base = "https://api.apify.com/v2"
+    actor_path = APIFY_ACTOR_ID.replace("/", "~")
+    headers = {
+        "Authorization": f"Bearer {APIFY_API_TOKEN}",
+    }
+    terminal_statuses = {
+        "SUCCEEDED",
+        "FAILED",
+        "ABORTED",
+        "TIMED-OUT",
+    }
+
+    def safe_error(exc) -> str:
+        message = str(exc)
+        if APIFY_API_TOKEN:
+            message = message.replace(APIFY_API_TOKEN, "[REDACTED]")
+        return message
+
+    def request_apify(method, endpoint, label, params=None, payload=None):
+        try:
+            response = requests.request(
+                method,
+                f"{api_base}/{endpoint}",
+                headers=headers,
+                params=params,
+                json=payload,
+                timeout=(10, 60),
+            )
+        except requests.RequestException as exc:
+            return None, (
+                f"{label} request failed "
+                f"({type(exc).__name__}): {safe_error(exc)}"
+            )
+
+        if not response.ok:
+            return None, (
+                f"{label} request failed with HTTP "
+                f"{response.status_code}"
+            )
+
+        return response, None
+
+    def run_actor_and_read_dataset(label, run_input):
+        run_response, error = request_apify(
+            "POST",
+            f"acts/{actor_path}/runs",
+            f"{label} actor start",
+            params={
+                "waitForFinish": 0,
+                "memory": APIFY_MEMORY_MBYTES,
+            },
+            payload=run_input,
+        )
+        if error:
+            print(f"[Apify] {error}")
+            return [], None, error
+
+        try:
+            run_body = run_response.json()
+        except (ValueError, AttributeError) as exc:
+            error = (
+                f"{label} actor start returned invalid JSON: "
+                f"{safe_error(exc)}"
+            )
+            print(f"[Apify] {error}")
+            return [], None, error
+
+        if not isinstance(run_body, dict) or not isinstance(
+            run_body.get("data"), dict
+        ):
+            error = f"{label} actor start response had an invalid shape."
+            print(f"[Apify] {error}")
+            return [], None, error
+
+        run_data = run_body["data"]
+        run_id = run_data.get("id")
+        status = str(run_data.get("status") or "").upper()
+        dataset_id = run_data.get("defaultDatasetId")
+
+        if not run_id:
+            error = f"{label} actor start response did not include a run ID."
+            print(f"[Apify] {error}")
+            return [], run_data, error
+
+        print(
+            f"[Apify] {label} actor run started: "
+            f"id={run_id}, status={status or 'unknown'}, "
+            f"dataset_id={dataset_id or 'pending'}."
+        )
+
+        previous_status = status
+        while status not in terminal_statuses:
+            time.sleep(2)
+            status_response, error = request_apify(
+                "GET",
+                f"actor-runs/{run_id}",
+                f"{label} actor status",
+            )
+            if error:
+                print(f"[Apify] {error}; run_id={run_id}")
+                return [], run_data, error
+
+            try:
+                status_body = status_response.json()
+            except (ValueError, AttributeError) as exc:
+                error = (
+                    f"{label} actor status returned invalid JSON: "
+                    f"{safe_error(exc)}"
+                )
+                print(f"[Apify] {error}; run_id={run_id}")
+                return [], run_data, error
+
+            if not isinstance(status_body, dict) or not isinstance(
+                status_body.get("data"), dict
+            ):
+                error = f"{label} actor status response had an invalid shape."
+                print(f"[Apify] {error}; run_id={run_id}")
+                return [], run_data, error
+
+            run_data = status_body["data"]
+            status = str(run_data.get("status") or "").upper()
+            dataset_id = run_data.get("defaultDatasetId") or dataset_id
+            if not status:
+                error = f"{label} actor status response omitted status."
+                print(f"[Apify] {error}; run_id={run_id}")
+                return [], run_data, error
+            if status != previous_status:
+                print(
+                    f"[Apify] {label} actor run {run_id} "
+                    f"status={status}."
+                )
+                previous_status = status
+
+        status_message = run_data.get("statusMessage")
+        run_data["defaultDatasetId"] = dataset_id
+        print(
+            f"[Apify] {label} actor run finished: "
+            f"id={run_id}, status={status}, dataset_id={dataset_id}, "
+            f"status_message={safe_error(status_message or '') or 'none'}."
+        )
+
+        run_error = None
+        if status != "SUCCEEDED":
+            run_error = (
+                f"{label} actor run {run_id} ended with status {status}."
+            )
+
+        if not dataset_id:
+            error = run_error or (
+                f"{label} actor run {run_id} did not provide a dataset ID."
+            )
+            print(f"[Apify] {error}")
+            return [], run_data, error
+
+        dataset_items = []
+        page_size = 1000
+        offset = 0
+        while True:
+            dataset_response, error = request_apify(
+                "GET",
+                f"datasets/{dataset_id}/items",
+                f"{label} dataset retrieval",
+                params={
+                    "clean": "true",
+                    "format": "json",
+                    "limit": page_size,
+                    "offset": offset,
+                },
+            )
+            if error:
+                print(f"[Apify] {error}; dataset_id={dataset_id}")
+                return [], run_data, error
+
+            try:
+                page = dataset_response.json()
+            except ValueError as exc:
+                error = (
+                    f"{label} dataset returned invalid JSON: "
+                    f"{safe_error(exc)}"
+                )
+                print(f"[Apify] {error}; dataset_id={dataset_id}")
+                return [], run_data, error
+
+            if not isinstance(page, list):
+                error = (
+                    f"{label} dataset response was not a JSON array "
+                    f"(received {type(page).__name__})."
+                )
+                print(f"[Apify] {error}; dataset_id={dataset_id}")
+                return [], run_data, error
+
+            dataset_items.extend(page)
+            if len(page) < page_size:
+                break
+            offset += len(page)
+
+        print(
+            f"[Apify] {label} dataset retrieval complete: "
+            f"dataset_id={dataset_id}, raw_records={len(dataset_items)}."
+        )
+        return dataset_items, run_data, run_error
 
     cleaned_hashtags = _normalize_hashtags(
         hashtags
@@ -1028,10 +1241,6 @@ def _fetch_apify(hashtags):
     print(
         "[Apify] Results per source:",
         results_limit,
-    )
-
-    client = ApifyClient(
-        APIFY_API_TOKEN
     )
 
     # ------------------------------------------------------------------
@@ -1089,6 +1298,7 @@ def _fetch_apify(hashtags):
     first_dataset_id = None
 
     first_error = None
+    fallback_error = None
 
     try:
 
@@ -1113,103 +1323,41 @@ def _fetch_apify(hashtags):
             )
         )
 
-        first_run = client.actor(
-            APIFY_ACTOR_ID
-        ).call(
-            run_input=run_input,
-            memory_mbytes=APIFY_MEMORY_MBYTES,
-        )
-
-        # Current ApifyClient returns a Run object.
-        # DO NOT use run.get("defaultDatasetId").
-        first_dataset_id = getattr(
-            first_run,
-            "default_dataset_id",
-            None,
-        )
-
-        # Compatibility with dictionary-style responses.
-        if (
-            not first_dataset_id
-            and isinstance(first_run, dict)
-        ):
-            first_dataset_id = (
-                first_run.get("defaultDatasetId")
-                or first_run.get(
-                    "default_dataset_id"
-                )
+        dataset_items, first_run, first_error = (
+            run_actor_and_read_dataset(
+                "Direct URL",
+                run_input,
             )
-
-        run_id = getattr(
-            first_run,
-            "id",
-            None,
         )
-
-        run_status = getattr(
-            first_run,
-            "status",
-            None,
-        )
+        if isinstance(first_run, dict):
+            first_dataset_id = first_run.get("defaultDatasetId")
 
         print(
-            "[Apify] Run ID:",
-            run_id,
+            "[Apify] Direct URL raw dataset items:",
+            len(dataset_items),
         )
 
-        print(
-            "[Apify] Run status:",
-            run_status,
-        )
+        try:
+            posts = _normalize_apify_items(dataset_items)
+        except Exception as exc:
+            first_error = (
+                "Direct URL normalization failed: "
+                f"{type(exc).__name__}: {safe_error(exc)}"
+            )
+            posts = []
+            print("[Apify]", first_error)
 
         print(
-            "[Apify] Dataset ID:",
-            first_dataset_id,
+            "[Apify] Direct URL normalized posts:",
+            len(posts),
         )
 
     except Exception as exc:
-
-        first_error = repr(exc)
-
-        print(
-            "[Apify] DIRECT URL ERROR:",
-            first_error,
+        first_error = (
+            "Direct URL fetch failed: "
+            f"{type(exc).__name__}: {safe_error(exc)}"
         )
-
-    # ------------------------------------------------------------------
-    # READ DIRECT URL DATASET
-    # ------------------------------------------------------------------
-
-    if first_dataset_id:
-
-        try:
-
-            dataset_items = list(
-                client.dataset(
-                    first_dataset_id
-                ).iterate_items()
-            )
-
-            print(
-                "[Apify] Direct URL dataset items:",
-                len(dataset_items),
-            )
-
-            posts = _normalize_apify_items(
-                dataset_items
-            )
-
-            print(
-                "[Apify] Direct URL usable posts:",
-                len(posts),
-            )
-
-        except Exception as exc:
-
-            print(
-                "[Apify] Dataset read error:",
-                repr(exc),
-            )
+        print("[Apify]", first_error)
 
     # ------------------------------------------------------------------
     # FALLBACK SEARCH
@@ -1270,22 +1418,16 @@ def _fetch_apify(hashtags):
             )
 
             try:
-
                 fallback_input = {
                     "search": search_query,
                     "searchType": "hashtag",
-                    "searchLimit": len(
-                        search_terms
-                    ),
+                    "searchLimit": len(search_terms),
                     "resultsType": "posts",
                     "resultsLimit": results_limit,
                     "addParentData": False,
                 }
 
-                print(
-                    "[Apify] Fallback input:"
-                )
-
+                print("[Apify] Fallback input:")
                 print(
                     json.dumps(
                         fallback_input,
@@ -1294,92 +1436,41 @@ def _fetch_apify(hashtags):
                     )
                 )
 
-                fallback_run = client.actor(
-                    APIFY_ACTOR_ID
-                ).call(
-                    run_input=fallback_input,
-                    memory_mbytes=APIFY_MEMORY_MBYTES,
-                )
-
-                fallback_dataset_id = getattr(
-                    fallback_run,
-                    "default_dataset_id",
-                    None,
-                )
-
-                if (
-                    not fallback_dataset_id
-                    and isinstance(
-                        fallback_run,
-                        dict,
+                fallback_items, fallback_run, fallback_error = (
+                    run_actor_and_read_dataset(
+                        "Search fallback",
+                        fallback_input,
                     )
-                ):
-                    fallback_dataset_id = (
-                        fallback_run.get(
-                            "defaultDatasetId"
-                        )
-                        or fallback_run.get(
-                            "default_dataset_id"
-                        )
+                )
+                print(
+                    "[Apify] Search fallback raw dataset items:",
+                    len(fallback_items),
+                )
+
+                try:
+                    posts = _normalize_apify_items(fallback_items)
+                except Exception as exc:
+                    fallback_error = (
+                        "Search fallback normalization failed: "
+                        f"{type(exc).__name__}: {safe_error(exc)}"
                     )
-
-                fallback_run_id = getattr(
-                    fallback_run,
-                    "id",
-                    None,
-                )
-
-                fallback_status = getattr(
-                    fallback_run,
-                    "status",
-                    None,
-                )
+                    posts = []
+                    print("[Apify]", fallback_error)
 
                 print(
-                    "[Apify] Fallback run ID:",
-                    fallback_run_id,
+                    "[Apify] Search fallback normalized posts:",
+                    len(posts),
                 )
 
-                print(
-                    "[Apify] Fallback run status:",
-                    fallback_status,
-                )
-
-                print(
-                    "[Apify] Fallback dataset ID:",
-                    fallback_dataset_id,
-                )
-
-                if fallback_dataset_id:
-
-                    fallback_items = list(
-                        client.dataset(
-                            fallback_dataset_id
-                        ).iterate_items()
-                    )
-
-                    print(
-                        "[Apify] Fallback dataset items:",
-                        len(
-                            fallback_items
-                        ),
-                    )
-
-                    posts = _normalize_apify_items(
-                        fallback_items
-                    )
-
-                    print(
-                        "[Apify] Fallback usable posts:",
-                        len(posts),
-                    )
+                if fallback_error:
+                    print("[Apify]", fallback_error)
 
             except Exception as exc:
-
-                print(
-                    "[Apify] SEARCH FALLBACK ERROR:",
-                    repr(exc),
+                fallback_error = (
+                    "Search fallback failed: "
+                    f"{type(exc).__name__}: {safe_error(exc)}"
                 )
+                print("[Apify]", fallback_error)
 
     # ------------------------------------------------------------------
     # FINAL RESULT
@@ -1396,10 +1487,10 @@ def _fetch_apify(hashtags):
 
         if first_run is not None:
 
-            first_status = getattr(
-                first_run,
-                "status",
-                None,
+            first_status = (
+                first_run.get("status")
+                if isinstance(first_run, dict)
+                else getattr(first_run, "status", None)
             )
 
             if first_status:
@@ -1412,8 +1503,13 @@ def _fetch_apify(hashtags):
                 f"Dataset: {first_dataset_id}"
             )
 
+        if fallback_error:
+            reasons.append(
+                f"Search fallback error: {fallback_error}"
+            )
+
         error_message = (
-            "Apify completed but returned 0 usable "
+            "Apify fetch produced 0 usable "
             "Instagram posts. "
             + " | ".join(reasons)
         )
@@ -1435,7 +1531,7 @@ def _fetch_apify(hashtags):
 
     print("=" * 80)
 
-    return posts, None
+    return posts, fallback_error or first_error
 
 
 # =============================================================================
@@ -1443,30 +1539,47 @@ def _fetch_apify(hashtags):
 # =============================================================================
 
 
+
 def _calculate_profile_relevance(
     post: dict,
     brand: BrandConfig,
 ) -> float:
-    """Score a post using exact token matches against the brand profile."""
+    """
+    Calculate relevance using business-term matches.
+
+    Caption evidence receives more weight than hashtag-only evidence.
+    """
 
     profile_terms = set(_profile_terms(brand))
+
     if not profile_terms:
         return 0.0
 
     caption = _clean_text(post.get("caption", ""))
     hashtags = post.get("hashtags", [])
 
-    post_terms = set(_tokenize(caption))
+    caption_terms = set(_tokenize(caption))
+    hashtag_terms = set()
 
     for hashtag in hashtags:
-        post_terms.update(_tokenize(
-            _clean_text(hashtag).lstrip("#")
-        ))
+        hashtag_terms.update(
+            _tokenize(_clean_text(hashtag).lstrip("#"))
+        )
 
-    matched = profile_terms.intersection(post_terms)
+    caption_matches = profile_terms & caption_terms
+    hashtag_matches = profile_terms & hashtag_terms
 
-    return round(len(matched) / len(profile_terms), 3)
+    weighted_matches = (
+        (2 * len(caption_matches))
+        + len(hashtag_matches - caption_matches)
+    )
 
+    maximum_score = 2 * len(profile_terms)
+
+    return round(
+        min(weighted_matches / maximum_score, 1.0),
+        3,
+    )
 
 
 def _filter_relevant_posts(
@@ -1475,14 +1588,10 @@ def _filter_relevant_posts(
     searched_hashtags: list[str],
 ) -> list[dict]:
     """
-    Filter real Instagram posts using brand-profile relevance.
+    Accept posts only when their captions provide meaningful
+    evidence connecting them to the business.
 
-    A post must have:
-    - An exact requested hashtag AND relevant caption evidence; OR
-    - At least two meaningful profile-term matches.
-
-    Requested hashtags alone are not enough when the caption clearly
-    belongs to an unrelated topic.
+    A requested hashtag alone is never sufficient.
     """
 
     target_tags = {
@@ -1492,51 +1601,65 @@ def _filter_relevant_posts(
     }
 
     profile_terms = set(_profile_terms(brand))
+
+    if not profile_terms:
+        return []
+
     relevant_posts = []
 
     for post in posts:
         caption = _clean_text(post.get("caption", ""))
         hashtags = post.get("hashtags", [])
 
-        post_tags = {
-            _clean_text(tag).lstrip("#").lower()
-            for tag in hashtags
-            if _clean_text(tag)
-        }
-
-        # Only count complete hashtag matches.
-        exact_tag_match = bool(target_tags & post_tags)
-
-        # Compare meaningful words in the caption and hashtags
-        # against the current user's brand profile.
         caption_terms = set(_tokenize(caption))
         hashtag_terms = set()
 
-        for tag in hashtags:
-            hashtag_terms.update(
-                _tokenize(_clean_text(tag).lstrip("#"))
-            )
+        post_tags = set()
+
+        for hashtag in hashtags:
+            clean_tag = _clean_text(hashtag).lstrip("#").lower()
+
+            if clean_tag:
+                post_tags.add(clean_tag)
+
+                hashtag_terms.update(
+                    _tokenize(clean_tag)
+                )
 
         caption_matches = profile_terms & caption_terms
-        all_post_matches = profile_terms & (
-            caption_terms | hashtag_terms
+        hashtag_matches = profile_terms & hashtag_terms
+
+        exact_target_match = bool(target_tags & post_tags)
+
+        # Require at least two distinct business-related terms
+        # in the caption, OR a requested hashtag plus caption evidence.
+        strong_caption_match = len(caption_matches) >= 2
+
+        requested_tag_supported = (
+            exact_target_match
+            and len(caption_matches) >= 1
         )
 
-        # Require stronger evidence than a requested hashtag alone.
-        profile_match = len(all_post_matches) >= 2
+        combined_evidence = (
+            len(caption_matches | hashtag_matches) >= 2
+            and len(caption_matches) >= 1
+        )
 
-        # Exact hashtags can qualify a post when the caption also
-        # supports the brand's subject.
-        caption_supports_brand = len(caption_matches) >= 1
-
-        if profile_match or (exact_tag_match and caption_supports_brand):
+        if (
+            strong_caption_match
+            or requested_tag_supported
+            or combined_evidence
+        ):
             enriched = dict(post)
+
             enriched["profile_relevance"] = (
                 _calculate_profile_relevance(post, brand)
             )
+
             relevant_posts.append(enriched)
 
     return relevant_posts
+
 
 
 def _detect_competitor(
@@ -2007,7 +2130,7 @@ def get_trends(config: BrandConfig):
     print("[Trend Engine] AUDIENCE:", config.audience)
     print("[Trend Engine] COMPETITORS:", config.competitors)
 
-    search_terms = _normalize_hashtags(config.hashtags)[:10]
+    search_terms = _extract_profile_search_terms(config)
 
     print("[Trend Engine] NORMALIZED SEARCH TERMS:", search_terms)
 

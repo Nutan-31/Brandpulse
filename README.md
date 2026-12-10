@@ -31,6 +31,10 @@ BrandPulse analyzes current social media signals to identify relevant trends and
 
 The platform uses **Apify** to collect Instagram hashtag/social-media data and extracts useful marketing signals from the collected content.
 
+Trend searches use the submitted brand profile, including its hashtags,
+industry, description, competitors, and audience. Trend ingestion uses live
+Apify results only; empty results are not replaced with synthetic posts.
+
 Trend analysis can help identify:
 
 * Trending topics

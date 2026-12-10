@@ -1,9 +1,8 @@
 # WHY: Apify's Instagram Scraper actor gives us real public Instagram posts for any
 # hashtag without requiring an Instagram Developer account or app review.
-# We fetch posts for TARGET_HASHTAGS + competitor brand names, normalise them
-# into our Delta Lake schema, and write NDJSON files to BRONZE_PATH so that
-# Auto Loader picks them up exactly the same way as the mock generator did.
-# The mock_data_generator is kept as a silent fallback so the demo never breaks.
+# We fetch posts for configured hashtags + competitor brand names, normalise them
+# into our Delta Lake schema, and write NDJSON files to BRONZE_PATH for Auto Loader.
+# Empty or failed live fetches are never replaced with synthetic posts.
 
 import json
 import os
@@ -198,25 +197,16 @@ def _write_batch(posts: list[dict], label: str = "") -> str:
 def ingest_once(hashtags: list[str] | None = None) -> list[dict]:
     """
     Fetch one batch of real Instagram posts and write to BRONZE_PATH.
-    Falls back to mock data if Apify is unavailable or credentials are missing.
 
     WHY: Single-shot ingestion is used by the DLT pipeline startup script and by
     the Databricks Job that runs before each demo to pre-warm the Bronze table.
     """
-    try:
-        posts = fetch_from_apify(hashtags)
-        if posts:
-            _write_batch(posts, label="live")
-            return posts
-        print("[WARN] Apify returned 0 posts. Falling back to mock data.")
-    except Exception as exc:
-        print(f"[WARN] Apify ingestion failed: {exc}")
-        print("[INFO] Falling back to mock_data_generator …")
+    posts = fetch_from_apify(hashtags)
+    if not posts:
+        print("[WARN] Apify returned 0 posts. No data file was written.")
+        return posts
 
-    # ── Mock fallback ──────────────────────────────────────────────────────────
-    from mock_data_generator import generate_batch
-    posts = generate_batch()
-    _write_batch(posts, label="mock")
+    _write_batch(posts, label="live")
     return posts
 
 
@@ -234,7 +224,7 @@ def stream_forever(interval: int = STREAM_INTERVAL_SECONDS) -> None:
         batch_num += 1
         print(f"\n[Stream] ── Batch {batch_num} ─────────────────────────────────────")
         posts = ingest_once()
-        print(f"[Stream] Batch {batch_num} complete: {len(posts)} posts written.")
+        print(f"[Stream] Batch {batch_num} complete: {len(posts)} live posts fetched.")
         print(f"[Stream] Sleeping {interval}s …")
         time.sleep(interval)
 
