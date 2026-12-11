@@ -942,6 +942,8 @@ export default function App() {
 
   const [selectedIdea, setSelectedIdea] = useState(null)
 
+  const [videoBlueprint, setVideoBlueprint] = useState(null)
+
   const [loadingTrends, setLoadingTrends] =
     useState(false)
 
@@ -989,6 +991,8 @@ export default function App() {
     setSelectedIdea(null)
 
     setJobId(null)
+
+    setVideoBlueprint(null)
 
     setLoadingTrends(true)
 
@@ -1109,41 +1113,29 @@ export default function App() {
   // ==========================================================
 
   async function handleSelectIdea(idea) {
-
     setSelectedIdea(idea)
-
+    setVideoBlueprint(null)
+    setJobId(null)
     setLoadingVideo(true)
 
     try {
+      const result = await api.generateVideoBlueprint(idea, brand)
 
-      const result =
-        await api.startVideo(
-          idea,
-          brand
-        )
+      if (!result?.blueprint) {
+        throw new Error('The production blueprint was empty.')
+      }
 
-      setJobId(
-        result.job_id
-      )
-
+      setVideoBlueprint(result.blueprint)
       setStep(4)
 
-      showToast(
-        'Your video guide is being prepared.'
-      )
-
+      showToast('Your Reel production blueprint is ready.')
     } catch (e) {
-
       showToast(
-        e.message ||
-        'Failed to start video',
+        e.message || 'Failed to prepare your production blueprint',
         'error'
       )
-
     } finally {
-
       setLoadingVideo(false)
-
     }
   }
 
@@ -1178,8 +1170,9 @@ export default function App() {
     }
 
     // Video
-    if (target === 4 && selectedIdea) {
+    if (target === 4 && selectedIdea && videoBlueprint) {
       setStep(4)
+      return
     }
   }
 
@@ -1200,6 +1193,8 @@ export default function App() {
     setJobId(null)
 
     setSelectedIdea(null)
+
+    setVideoBlueprint(null)
   }
 
   // ==========================================================
@@ -1338,9 +1333,9 @@ export default function App() {
           />
 
           <VideoStudio
-            jobId={jobId}
             brand={brand}
             idea={selectedIdea}
+            blueprint={videoBlueprint}
             onStartOver={
               handleStartOver
             }

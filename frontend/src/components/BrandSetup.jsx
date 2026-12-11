@@ -444,48 +444,20 @@ function EditModal({
               </EditField>
 
               <EditField label="Industry">
-
                 <select
-
-                  className="brand-edit-input"
-
+                  className="brand-edit-input brand-edit-industry-select"
                   value={form.industry}
-
                   onChange={(e) =>
-
-                    changeIndustry(
-
-                      e.target.value
-
-                    )
-
-                  }
-
-                >
-
-                  <option value="">Choose your industry (optional)</option>
-                  {INDUSTRIES.map(
-
-                    (industry) => (
-
-                      <option
-
-                        key={industry}
-
-                        value={industry}
-
-                      >
-
-                        {industry}
-
-                      </option>
-
-                    )
-
-                  )}
-
-                </select>
-
+                  changeIndustry(e.target.value)
+                }
+              >
+                <option value="">Choose your industry (optional)</option>
+                {INDUSTRIES.map((industry) => (
+                  <option key={industry} value={industry}>
+                    {industry}
+                  </option>
+                ))}
+              </select>
               </EditField>
 
             </div>

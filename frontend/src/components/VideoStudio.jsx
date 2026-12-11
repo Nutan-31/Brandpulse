@@ -1,242 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { useState } from 'react'
 import {
   Check,
   Copy,
-  Download,
-  ExternalLink,
-  Hash,
-  Pause,
-  Play,
+  Camera,
+  Clapperboard,
+  Lightbulb,
+  Smartphone,
+  Film,
+  Mic,
+  Captions,
+  ChevronDown,
+  ChevronUp,
   RotateCcw,
   Sparkles,
-  Volume2,
-  VolumeX,
+  Clock,
+  ClipboardCheck,
+  Sun,
+  MapPin,
+  Package,
 } from 'lucide-react'
-import { api } from '../api.js'
 
-
-/* =========================================================
-   GENERATING STATE
-   ========================================================= */
-
-function GeneratingAnimation({ elapsed }) {
-  const stages = [
-    {
-      time: 0,
-      label: 'Preparing creative direction',
-    },
-    {
-      time: 5,
-      label: 'Building cinematic composition',
-    },
-    {
-      time: 15,
-      label: 'Generating video frames',
-    },
-    {
-      time: 30,
-      label: 'Refining motion and detail',
-    },
-    {
-      time: 45,
-      label: 'Finalising your Reel',
-    },
-  ]
-
-  const currentStage =
-    [...stages]
-      .reverse()
-      .find((stage) => elapsed >= stage.time) || stages[0]
-
-  const progress = Math.min((elapsed / 60) * 100, 96)
-
-  return (
-    <div className="video-generating">
-      <div className="video-generating-orbit">
-        <div className="video-orbit-ring video-orbit-one" />
-        <div className="video-orbit-ring video-orbit-two" />
-
-        <div className="video-generating-core">
-          <Sparkles size={24} />
-        </div>
-      </div>
-
-      <div className="eyebrow justify-center mt-8">
-        <span className="live-dot" />
-        AI VIDEO ENGINE
-      </div>
-
-      <h2 className="video-generating-title">
-        Your Reel is
-        <br />
-        <span>being created.</span>
-      </h2>
-
-      <p className="video-generating-description">
-        Your creative concept is being transformed into
-        a vertical social video.
-      </p>
-
-      <div className="video-progress-wrap">
-        <div className="video-progress-meta">
-          <span>
-            {currentStage.label.toUpperCase()}
-          </span>
-
-          <span>
-            {elapsed}s
-          </span>
-        </div>
-
-        <div className="video-progress-track">
-          <div
-            className="video-progress-fill"
-            style={{
-              width: `${progress}%`,
-            }}
-          />
-        </div>
-      </div>
-
-      <div className="video-generation-stages">
-        {stages.slice(0, 3).map((stage, index) => {
-          const complete =
-            elapsed >= stage.time + 10
-
-          return (
-            <div
-              key={stage.label}
-              className={`video-generation-stage ${complete ? 'complete' : ''
-                }`}
-            >
-              <div className="video-stage-number">
-                {complete
-                  ? <Check size={10} />
-                  : `0${index + 1}`}
-              </div>
-
-              <span>
-                {stage.label}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-
-/* =========================================================
-   VIDEO PLAYER
-   ========================================================= */
-
-function VideoPlayer({ url }) {
-  const videoRef = useRef(null)
-
-  const [playing, setPlaying] = useState(false)
-  const [muted, setMuted] = useState(true)
-
-  async function togglePlay() {
-    if (!videoRef.current) return
-
-    try {
-      if (videoRef.current.paused) {
-        await videoRef.current.play()
-        setPlaying(true)
-      } else {
-        videoRef.current.pause()
-        setPlaying(false)
-      }
-    } catch {
-      setPlaying(false)
-    }
-  }
-
-  function toggleMute() {
-    if (!videoRef.current) return
-
-    videoRef.current.muted =
-      !videoRef.current.muted
-
-    setMuted(videoRef.current.muted)
-  }
-
-  return (
-    <div className="video-player-shell">
-      <div className="video-player-label">
-        <span>REEL PREVIEW</span>
-
-        <span className="video-format-badge">
-          9:16
-        </span>
-      </div>
-
-      <div className="video-player">
-        <video
-          ref={videoRef}
-          src={url}
-          playsInline
-          muted
-          className="video-element"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-        />
-
-        <div className="video-player-gradient" />
-
-        <div className="video-player-controls">
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="video-control-button"
-            aria-label={
-              playing ? 'Pause video' : 'Play video'
-            }
-          >
-            {playing
-              ? <Pause size={16} />
-              : <Play size={16} />}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="video-control-button"
-            aria-label={
-              muted ? 'Unmute video' : 'Mute video'
-            }
-          >
-            {muted
-              ? <VolumeX size={16} />
-              : <Volume2 size={16} />}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-
-/* =========================================================
-   COPY BUTTON
-   ========================================================= */
-
-function CopyButton({
-  text,
-  label = 'COPY',
-}) {
+function CopyButton({ text, label = 'COPY' }) {
   const [copied, setCopied] = useState(false)
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text || '')
-
       setCopied(true)
-
-      setTimeout(() => {
-        setCopied(false)
-      }, 1800)
+      setTimeout(() => setCopied(false), 1800)
     } catch {
       setCopied(false)
     }
@@ -246,549 +38,553 @@ function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      className="video-copy-button"
+      className="shoot-copy-button"
     >
-      {copied
-        ? <Check size={12} />
-        : <Copy size={12} />}
-
+      {copied ? <Check size={13} /> : <Copy size={13} />}
       {copied ? 'COPIED' : label}
     </button>
   )
 }
 
-
-/* =========================================================
-   FAILED STATE
-   ========================================================= */
-
-function FailedState({
-  error,
-  idea,
-}) {
+function SectionHeading({ icon: Icon, eyebrow, title, description }) {
   return (
-    <div className="page-container pb-16">
-      <section className="video-failed">
-        <div className="video-failed-icon">
-          <RotateCcw size={19} />
-        </div>
+    <div className="shoot-section-heading">
+      <div className="shoot-section-icon">
+        <Icon size={17} />
+      </div>
 
-        <div className="video-failed-kicker">
-          VIDEO GENERATION INTERRUPTED
-        </div>
-
-        <h2 className="video-failed-title">
-          The studio couldn't
-          <br />
-          <span>finish the render.</span>
-        </h2>
-
-        <p className="video-failed-description">
-          {error ||
-            'The video provider returned an error while generating this Reel.'}
-        </p>
-
-        {idea?.video_prompt && (
-          <div className="video-failed-prompt">
-            <div className="video-section-label">
-              GENERATED VIDEO PROMPT
-            </div>
-
-            <div className="video-prompt-box">
-              {idea.video_prompt}
-            </div>
-          </div>
-        )}
-
-        <div className="video-provider-grid">
-          <a
-            href="https://fal.ai/dashboard"
-            target="_blank"
-            rel="noreferrer"
-            className="video-provider-card"
-          >
-            <div className="video-provider-top">
-              <span>
-                VIDEO PROVIDER
-              </span>
-
-              <ExternalLink size={13} />
-            </div>
-
-            <h3>
-              Check fal.ai
-            </h3>
-
-            <p>
-              Verify credits, model availability
-              and account status.
-            </p>
-          </a>
-
-          <a
-            href="https://replicate.com/account/api-tokens"
-            target="_blank"
-            rel="noreferrer"
-            className="video-provider-card"
-          >
-            <div className="video-provider-top">
-              <span>
-                FALLBACK PROVIDER
-              </span>
-
-              <ExternalLink size={13} />
-            </div>
-
-            <h3>
-              Check Replicate
-            </h3>
-
-            <p>
-              Verify that the fallback API
-              token is configured.
-            </p>
-          </a>
-        </div>
-      </section>
+      <div>
+        <span>{eyebrow}</span>
+        <h2>{title}</h2>
+        {description && <p>{description}</p>}
+      </div>
     </div>
   )
 }
 
+function InstructionList({ items = [], icon: Icon = Check }) {
+  if (!Array.isArray(items) || !items.length) return null
 
-/* =========================================================
-   MAIN VIDEO STUDIO
-   ========================================================= */
+  return (
+    <ul className="shoot-instruction-list">
+      {items.map((item, index) => (
+        <li key={index}>
+          <span className="shoot-instruction-icon">
+            <Icon size={13} />
+          </span>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function StoryboardScene({ scene, index }) {
+  const [expanded, setExpanded] = useState(true)
+
+  return (
+    <article className="shoot-scene">
+      <button
+        type="button"
+        className="shoot-scene-header"
+        onClick={() => setExpanded(value => !value)}
+      >
+        <div className="shoot-scene-number">
+          {String(scene.scene_number || index + 1).padStart(2, '0')}
+        </div>
+
+        <div className="shoot-scene-summary">
+          <span>SCENE {index + 1}</span>
+          <strong>{scene.purpose || `Scene ${index + 1}`}</strong>
+        </div>
+
+        <div className="shoot-scene-duration">
+          <Clock size={12} />
+          {scene.duration || '—'}
+        </div>
+
+        {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+      </button>
+
+      {expanded && (
+        <div className="shoot-scene-body">
+          {scene.visual && (
+            <div className="shoot-scene-visual">
+              <span>WHAT TO RECORD</span>
+              <p>{scene.visual}</p>
+            </div>
+          )}
+
+          <div className="shoot-scene-details">
+            {scene.camera_angle && (
+              <div>
+                <span>CAMERA ANGLE</span>
+                <p>{scene.camera_angle}</p>
+              </div>
+            )}
+
+            {scene.framing && (
+              <div>
+                <span>FRAMING</span>
+                <p>{scene.framing}</p>
+              </div>
+            )}
+          </div>
+
+          {scene.action && (
+            <div className="shoot-scene-instruction">
+              <strong>YOUR ACTION</strong>
+              <p>{scene.action}</p>
+            </div>
+          )}
+
+          {scene.dialogue && (
+            <div className="shoot-scene-script">
+              <div className="shoot-script-heading">
+                <Mic size={13} />
+                WHAT TO SAY
+                <CopyButton text={scene.dialogue} />
+              </div>
+              <p>{scene.dialogue}</p>
+            </div>
+          )}
+
+          {scene.on_screen_text && (
+            <div className="shoot-scene-text">
+              <div className="shoot-script-heading">
+                <Captions size={13} />
+                ON-SCREEN TEXT
+                <CopyButton text={scene.on_screen_text} />
+              </div>
+              <p>{scene.on_screen_text}</p>
+            </div>
+          )}
+
+          {scene.transition && (
+            <div className="shoot-scene-transition">
+              <span>TRANSITION</span>
+              <p>{scene.transition}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
 
 export default function VideoStudio({
-  jobId,
   brand,
   idea,
+  blueprint,
   onStartOver,
 }) {
-  const [status, setStatus] =
-    useState('starting')
+  const [completed, setCompleted] = useState({})
+  const [activeTab, setActiveTab] = useState('storyboard')
 
-  const [videoUrl, setVideoUrl] =
-    useState(null)
+  const creative = blueprint?.creative_direction || {}
+  const setup = blueprint?.shooting_setup || {}
+  const publishing = blueprint?.publishing || {}
 
-  const [error, setError] =
-    useState(null)
+  const storyboard = Array.isArray(blueprint?.storyboard)
+    ? blueprint.storyboard
+    : []
 
-  const [elapsed, setElapsed] =
-    useState(0)
+  const editingPlan = Array.isArray(blueprint?.editing_plan)
+    ? blueprint.editing_plan
+    : []
 
+  const checklist = Array.isArray(blueprint?.final_checklist)
+    ? blueprint.final_checklist
+    : []
 
-  /* -------------------------------------------------------
-     VIDEO STATUS POLLING
-     ------------------------------------------------------- */
+  const hashtags = Array.isArray(publishing.hashtags)
+    ? publishing.hashtags
+    : []
 
-  useEffect(() => {
-    if (!jobId) return
-
-    let cancelled = false
-    let interval
-
-    async function checkStatus() {
-      try {
-        const result =
-          await api.getVideoStatus(jobId)
-
-        if (cancelled) return
-
-        if (result.status === 'ready') {
-          setStatus('ready')
-          setVideoUrl(result.video_url)
-          return
-        }
-
-        if (
-          result.status === 'failed' ||
-          result.status === 'error' ||
-          result.status === 'no_key'
-        ) {
-          setStatus('failed')
-
-          setError(
-            result.error ||
-            result.message ||
-            'The video generation service could not complete the request.'
-          )
-
-          return
-        }
-
-        setStatus('generating')
-      } catch (e) {
-        if (!cancelled) {
-          setStatus('failed')
-
-          setError(
-            e.message ||
-            'Unable to check video generation status.'
-          )
-        }
-      }
-    }
-
-    checkStatus()
-
-    interval = setInterval(
-      checkStatus,
-      4000
-    )
-
-    return () => {
-      cancelled = true
-      clearInterval(interval)
-    }
-  }, [jobId])
-
-
-  /* -------------------------------------------------------
-     GENERATION TIMER
-     ------------------------------------------------------- */
-
-  useEffect(() => {
-    if (
-      status !== 'starting' &&
-      status !== 'generating'
-    ) {
-      return
-    }
-
-    const timer = setInterval(() => {
-      setElapsed((value) => value + 1)
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [status])
-
-
-  /* -------------------------------------------------------
-     CREATIVE DATA
-     ------------------------------------------------------- */
-
-  const hashtags = useMemo(() => {
-    const source =
-      idea?.hashtags ||
-      idea?.tags ||
-      brand?.hashtags ||
-      []
-
-    return Array.isArray(source)
-      ? source
-      : []
-  }, [idea, brand])
-
-
-  const caption =
-    idea?.caption ||
-    idea?.description ||
-    idea?.concept ||
-    ''
-
+  const completedCount = Object.values(completed).filter(Boolean).length
+  const progress = checklist.length
+    ? Math.round((completedCount / checklist.length) * 100)
+    : 0
 
   const title =
     idea?.title ||
     idea?.concept ||
-    'AI Generated Reel'
+    'Your selected Reel idea'
 
-
-  const filename =
-    `${(brand?.name || 'brandpulse')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')}-reel.mp4`
-
-
-  /* =======================================================
-     FAILED
-     ======================================================= */
-
-  if (status === 'failed') {
-    return (
-      <FailedState
-        error={error}
-        idea={idea}
-      />
-    )
+  function toggleChecklistItem(index) {
+    setCompleted(current => ({
+      ...current,
+      [index]: !current[index],
+    }))
   }
 
-
-  /* =======================================================
-     GENERATING
-     ======================================================= */
-
-  if (
-    !videoUrl ||
-    status === 'starting' ||
-    status === 'generating'
-  ) {
+  if (!blueprint) {
     return (
-      <div className="page-container pb-16">
-
-        <section className="video-hero">
-          <div>
-            <div className="ideas-kicker">
-              <Sparkles size={11} />
-              VIDEO STUDIO
-            </div>
-
-            <h1>
-              Your idea,
-              <br />
-              <span>now in motion.</span>
-            </h1>
-
-            <p>
-              We're turning your selected concept
-              into a ready-to-publish Reel.
-            </p>
-          </div>
-
-          <div className="video-generating-meta">
-            <span className="live-dot" />
-            GENERATING
-          </div>
+      <div className="page-container">
+        <section className="shoot-empty">
+          <Sparkles size={25} />
+          <h2>Your production blueprint is not available.</h2>
+          <p>Return to your ideas and select a concept again.</p>
+          <button type="button" onClick={onStartOver}>
+            <RotateCcw size={14} />
+            Return to workspace
+          </button>
         </section>
-
-
-        <GeneratingAnimation
-          elapsed={elapsed}
-        />
-
-
-        <div className="video-current-concept">
-          <div>
-            <div className="video-section-label">
-              CURRENT CONCEPT
-            </div>
-
-            <div className="video-current-title">
-              {title}
-            </div>
-          </div>
-
-          <div className="video-job">
-            JOB / {jobId || 'INITIALISING'}
-          </div>
-        </div>
-
       </div>
     )
   }
 
-
-  /* =======================================================
-     READY
-     ======================================================= */
-
   return (
-    <div className="page-container pb-16">
+    <div className="page-container pb-16 shoot-studio">
 
       {/* HERO */}
 
-      <section className="video-hero video-hero-ready">
-        <div>
-          <div className="ideas-kicker">
-            <Check size={11} />
-            VIDEO STUDIO
+      <section className="shoot-hero">
+        <div className="shoot-hero-copy">
+          <div className="shoot-kicker">
+            <span className="shoot-kicker-dot" />
+            <Camera size={13} />
+            SHOOT IT YOURSELF
           </div>
 
           <h1>
-            Your Reel
+            Make it real.
             <br />
-            <span>is ready.</span>
+            <span>One shot at a time.</span>
           </h1>
 
           <p>
-            Your creative concept has been
-            turned into a finished vertical video.
+            Your idea is now a practical filming plan.
+            Use your phone, follow the scenes and create
+            the Reel yourself.
           </p>
+
+          <div className="shoot-hero-meta">
+            <span><Smartphone size={13} /> Smartphone production</span>
+            <span><Film size={13} /> Vertical 9:16</span>
+            <span><Clock size={13} /> {creative.target_duration || 'Reel format'}</span>
+          </div>
         </div>
 
-        <div className="video-ready-actions">
-          <div className="video-ready-status">
-            <span className="video-ready-dot" />
-            RENDER COMPLETE
+        <div className="shoot-hero-mark">
+          <div className="shoot-hero-orbit">
+            <div className="shoot-hero-orbit-inner">
+              <Clapperboard size={31} />
+            </div>
           </div>
-
-          <a
-            href={api.downloadUrl(jobId)}
-            download={filename}
-            className="video-download-button"
-          >
-            <Download size={15} />
-            Download Reel
-          </a>
+          <span>YOUR PRODUCTION WORKSPACE</span>
         </div>
       </section>
 
+      {/* SELECTED IDEA */}
 
-      {/* MAIN WORKSPACE */}
+      <section className="shoot-selected-idea">
+        <div className="shoot-selected-icon">
+          <Lightbulb size={19} />
+        </div>
 
-      <div className="video-workspace">
+        <div>
+          <span>SELECTED CONTENT CONCEPT</span>
+          <h2>{title}</h2>
+          {brand?.name && <p>Created for {brand.name}</p>}
+        </div>
+      </section>
 
-        {/* LEFT — VIDEO */}
+      {/* CREATIVE DIRECTION */}
 
-        <div className="video-preview-column">
+      <section className="shoot-card">
+        <SectionHeading
+          icon={Sparkles}
+          eyebrow="01 / CREATIVE DIRECTION"
+          title="Understand the Reel before filming"
+          description="Know what the video should communicate and how it should feel."
+        />
 
-          <VideoPlayer
-            url={videoUrl}
+        <div className="shoot-direction-grid">
+          <div className="shoot-direction-main">
+            <span>THE CREATIVE APPROACH</span>
+            <p>{creative.summary || 'Follow the scene-by-scene production plan below.'}</p>
+          </div>
+
+          <div className="shoot-direction-item">
+            <span>OBJECTIVE</span>
+            <p>{creative.objective || 'Communicate the selected content idea clearly.'}</p>
+          </div>
+
+          <div className="shoot-direction-item">
+            <span>OPENING HOOK</span>
+            <p>{creative.hook || 'Start with the most engaging visual from your concept.'}</p>
+            {creative.hook && <CopyButton text={creative.hook} />}
+          </div>
+
+          <div className="shoot-direction-item">
+            <span>VISUAL STYLE</span>
+            <p>{creative.visual_style || 'Natural, clear and authentic footage.'}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* TAB NAVIGATION */}
+
+      <div className="shoot-tabs">
+        <button
+          type="button"
+          className={activeTab === 'storyboard' ? 'active' : ''}
+          onClick={() => setActiveTab('storyboard')}
+        >
+          <Film size={15} />
+          Storyboard
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === 'setup' ? 'active' : ''}
+          onClick={() => setActiveTab('setup')}
+        >
+          <Camera size={15} />
+          Shooting setup
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === 'editing' ? 'active' : ''}
+          onClick={() => setActiveTab('editing')}
+        >
+          <Clapperboard size={15} />
+          Editing
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === 'publish' ? 'active' : ''}
+          onClick={() => setActiveTab('publish')}
+        >
+          <Captions size={15} />
+          Publish
+        </button>
+      </div>
+
+      {/* STORYBOARD */}
+
+      {activeTab === 'storyboard' && (
+        <section className="shoot-card">
+          <SectionHeading
+            icon={Film}
+            eyebrow="02 / SCENE-BY-SCENE PLAN"
+            title="Your shooting storyboard"
+            description="Record each scene in order. Follow the visual, camera and action instructions."
           />
 
-          <div className="video-preview-meta">
-            <div>
-              <span>FORMAT</span>
-              <strong>Vertical 9:16</strong>
+          <div className="shoot-storyboard">
+            {storyboard.map((scene, index) => (
+              <StoryboardScene
+                key={`${scene.scene_number || index}`}
+                scene={scene}
+                index={index}
+              />
+            ))}
+          </div>
+
+          {storyboard.length === 0 && (
+            <p>No storyboard scenes were returned.</p>
+          )}
+
+          {blueprint.voiceover_script && (
+            <div className="shoot-voiceover">
+              <div className="shoot-script-heading">
+                <Mic size={14} />
+                COMPLETE VOICEOVER SCRIPT
+                <CopyButton text={blueprint.voiceover_script} />
+              </div>
+              <p>{blueprint.voiceover_script}</p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* SHOOTING SETUP */}
+
+      {activeTab === 'setup' && (
+        <section className="shoot-card">
+          <SectionHeading
+            icon={Camera}
+            eyebrow="03 / BEFORE YOU RECORD"
+            title="Set up your shoot"
+            description="Prepare your phone and surroundings before recording the scenes."
+          />
+
+          <div className="shoot-setup-grid">
+            <div className="shoot-setup-item">
+              <Smartphone size={18} />
+              <h3>Phone setup</h3>
+              <InstructionList items={setup.phone_setup} />
             </div>
 
-            <div>
-              <span>OUTPUT</span>
-              <strong>AI Generated Reel</strong>
+            <div className="shoot-setup-item">
+              <Sun size={18} />
+              <h3>Lighting</h3>
+              <InstructionList items={setup.lighting} />
+            </div>
+
+            <div className="shoot-setup-item">
+              <MapPin size={18} />
+              <h3>Location</h3>
+              <InstructionList items={setup.location} />
+            </div>
+
+            <div className="shoot-setup-item">
+              <Package size={18} />
+              <h3>Props and materials</h3>
+              <InstructionList items={setup.props} />
             </div>
           </div>
 
+          <div className="shoot-filming-tips">
+            <h3>Practical filming tips</h3>
+            <InstructionList items={setup.filming_tips} icon={Check} />
+          </div>
+        </section>
+      )}
+
+      {/* EDITING */}
+
+      {activeTab === 'editing' && (
+        <section className="shoot-card">
+          <SectionHeading
+            icon={Clapperboard}
+            eyebrow="04 / POST-PRODUCTION"
+            title="Edit your recorded footage"
+            description="Follow these steps after you finish recording."
+          />
+
+          <div className="shoot-editing-list">
+            {editingPlan.map((item, index) => (
+              <div className="shoot-editing-step" key={index}>
+                <div className="shoot-editing-number">
+                  {String(item.step || index + 1).padStart(2, '0')}
+                </div>
+                <div>
+                  <h3>{item.instruction}</h3>
+                  <p>{item.details}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* PUBLISH */}
+
+      {activeTab === 'publish' && (
+        <section className="shoot-card">
+          <SectionHeading
+            icon={Captions}
+            eyebrow="05 / FINAL OUTPUT"
+            title="Prepare your Instagram Reel"
+            description="Use the suggested caption and publishing notes when your edit is complete."
+          />
+
+          {publishing.cover_text && (
+            <div className="shoot-publish-block">
+              <div className="shoot-script-heading">
+                COVER TEXT
+                <CopyButton text={publishing.cover_text} />
+              </div>
+              <p>{publishing.cover_text}</p>
+            </div>
+          )}
+
+          {publishing.caption && (
+            <div className="shoot-publish-block">
+              <div className="shoot-script-heading">
+                CAPTION
+                <CopyButton text={publishing.caption} />
+              </div>
+              <p>{publishing.caption}</p>
+            </div>
+          )}
+
+          {hashtags.length > 0 && (
+            <div className="shoot-publish-block">
+              <div className="shoot-script-heading">
+                HASHTAGS
+                <CopyButton text={hashtags.join(' ')} label="COPY ALL" />
+              </div>
+              <div className="shoot-hashtags">
+                {hashtags.map((tag, index) => (
+                  <span key={`${tag}-${index}`}>{tag}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="shoot-filming-tips">
+            <h3>Publishing tips</h3>
+            <InstructionList items={publishing.publishing_tips} />
+          </div>
+        </section>
+      )}
+
+      {/* PRODUCTION CHECKLIST */}
+
+      <section className="shoot-card shoot-checklist-card">
+        <SectionHeading
+          icon={ClipboardCheck}
+          eyebrow="06 / PRODUCTION TRACKER"
+          title="Your production checklist"
+          description="Tick each task as you complete it. Your progress is tracked while this studio is open."
+        />
+
+        <div className="shoot-checklist-progress">
+          <div>
+            <strong>{completedCount} of {checklist.length}</strong>
+            <span>tasks completed</span>
+          </div>
+          <strong>{progress}%</strong>
         </div>
 
+        <div className="shoot-progress-track">
+          <div style={{ width: `${progress}%` }} />
+        </div>
 
-        {/* RIGHT — CREATIVE OUTPUT */}
-
-        <div className="video-output-column">
-
-          <section className="video-output-card">
-
-            <div className="video-card-top">
-              <div className="video-section-label">
-                <Sparkles size={11} />
-                CREATIVE OUTPUT
-              </div>
-
-              <span className="video-ready-pill">
-                READY
+        <div className="shoot-checklist">
+          {checklist.map((item, index) => (
+            <label
+              className={`shoot-checklist-item ${completed[index] ? 'completed' : ''}`}
+              key={index}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(completed[index])}
+                onChange={() => toggleChecklistItem(index)}
+              />
+              <span className="shoot-custom-check">
+                {completed[index] && <Check size={12} />}
               </span>
-            </div>
+              <span>{item}</span>
+            </label>
+          ))}
+        </div>
+      </section>
 
+      {/* FOOTER */}
 
-            <h2 className="video-output-title">
-              {title}
-            </h2>
-
-
-            {caption && (
-              <div className="video-content-block">
-
-                <div className="video-content-heading">
-                  <span>
-                    CAPTION
-                  </span>
-
-                  <CopyButton
-                    text={caption}
-                  />
-                </div>
-
-                <div className="video-caption">
-                  {caption}
-                </div>
-
-              </div>
-            )}
-
-
-            {hashtags.length > 0 && (
-              <div className="video-content-block">
-
-                <div className="video-content-heading">
-                  <span className="video-heading-with-icon">
-                    <Hash size={11} />
-                    HASHTAGS
-                  </span>
-
-                  <CopyButton
-                    text={hashtags.join(' ')}
-                    label="COPY ALL"
-                  />
-                </div>
-
-                <div className="video-hashtags">
-                  {hashtags.map(
-                    (tag, index) => (
-                      <span
-                        key={`${tag}-${index}`}
-                      >
-                        {tag}
-                      </span>
-                    )
-                  )}
-                </div>
-
-              </div>
-            )}
-
-          </section>
-
-
-          {/* QUICK PUBLISH */}
-
-          <section className="video-publish-card">
-
-            <div className="video-card-top">
-              <div className="video-section-label">
-                READY TO PUBLISH
-              </div>
-            </div>
-
-            <div className="video-publish-list">
-
-              <div>
-                <span className="video-check">
-                  <Check size={11} />
-                </span>
-
-                <span>
-                  Download your 9:16 Reel
-                </span>
-              </div>
-
-              <div>
-                <span className="video-check">
-                  <Check size={11} />
-                </span>
-
-                <span>
-                  Use the generated caption
-                </span>
-              </div>
-
-              <div>
-                <span className="video-check">
-                  <Check size={11} />
-                </span>
-
-                <span>
-                  Add your suggested hashtags
-                </span>
-              </div>
-
-            </div>
-
-          </section>
-
-
-          {/* START AGAIN */}
-
-          <button
-            type="button"
-            onClick={onStartOver}
-            className="video-start-over"
-          >
-            <RotateCcw size={13} />
-            CREATE ANOTHER REEL
-          </button>
-
+      <div className="shoot-footer">
+        <div>
+          <span className="shoot-footer-mark">
+            <Check size={14} />
+          </span>
+          <span>Your Reel. Your footage. Your creative control.</span>
         </div>
 
+        <button
+          type="button"
+          onClick={onStartOver}
+          className="shoot-start-over"
+        >
+          <RotateCcw size={14} />
+          CREATE ANOTHER REEL
+        </button>
       </div>
 
     </div>
