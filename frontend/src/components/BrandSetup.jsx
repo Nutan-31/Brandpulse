@@ -878,6 +878,14 @@ export default function BrandSetup({
 
         '',
 
+      description:
+
+        brand?.description ||
+
+        form.description ||
+
+        '',
+
       competitors:
 
         brand?.competitors ||

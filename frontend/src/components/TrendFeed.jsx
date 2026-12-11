@@ -11,6 +11,7 @@ import {
   Activity,
   ExternalLink,
 } from 'lucide-react'
+import IntelligenceRadar from './IntelligenceRadar.jsx'
 
 function formatNumber(value) {
   const num = Number(value ?? 0)
@@ -296,34 +297,40 @@ export default function TrendFeed({
     <div className="trends-page">
       {/* HERO */}
       <section className="trends-hero">
-        <div>
+        <div className="trends-hero-copy">
           <div className="trends-kicker">
             <span />
-            TREND DISCOVERY
+            LIVE MARKET RADAR
           </div>
 
           <h1>
-            What's happening
-            <span> around your brand.</span>
+            Understand your market.
+            <span> Find your next move.</span>
           </h1>
 
           <p>
-            Discover the conversations, content and
-            audience signals shaping your market right now.
+            Instagram posts, hashtag signals and content opportunities
+            observed around <strong>{brand?.name || 'your brand'}</strong>.
           </p>
         </div>
 
-        <div className="trends-live-card">
-          <div className="trends-live-icon">
-            <Activity size={17} />
-          </div>
+        <div className="trends-hero-aside">
+          <IntelligenceRadar
+            brandName={brand?.name}
+            signals={visibleTopTags}
+          />
+          <div className="trends-live-card">
+            <div className="trends-live-icon">
+              <Activity size={17} />
+            </div>
 
-          <div>
-            <small>DATA SOURCE</small>
-            <strong>Instagram signals</strong>
-          </div>
+            <div>
+              <small>DATA SOURCE</small>
+              <strong>Instagram signals</strong>
+            </div>
 
-          <div className="trends-live-dot" />
+            <div className="trends-live-dot" />
+          </div>
         </div>
       </section>
 

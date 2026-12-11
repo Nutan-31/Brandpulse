@@ -169,8 +169,8 @@ function IdeaCard({
           <span>
             <Play size={14} />
             {loading
-              ? 'Starting...'
-              : 'Create this reel'}
+              ? 'Preparing guide...'
+              : 'Build production guide'}
           </span>
 
           <ArrowRight size={16} />
@@ -200,13 +200,13 @@ export default function IdeaCards({
 
           <div className="ideas-kicker">
             <Sparkles size={13} />
-            IDEAS
+            AI CONTENT CONCEPTS
           </div>
 
           <h1>
-            Your next post
+            Turn a signal into
             <br />
-            starts here.
+            creative direction.
           </h1>
 
           <p>
@@ -265,13 +265,23 @@ export default function IdeaCards({
           </div>
 
           <h2>
-            Creating something interesting...
+            No concepts to display yet.
           </h2>
 
           <p>
-            Your ideas are being shaped from
-            the latest brand and trend signals.
+            Generate concepts from your brand context and
+            available Instagram trend signals.
           </p>
+
+          <button
+            type="button"
+            className="ideas-empty-action"
+            onClick={onRegenerate}
+            disabled={regenerating || loading}
+          >
+            <Sparkles size={14} />
+            {regenerating ? 'Creating concepts...' : 'Generate concepts'}
+          </button>
 
         </div>
       )}

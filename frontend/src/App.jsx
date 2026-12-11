@@ -5,6 +5,7 @@ import BrandSetup from './components/BrandSetup.jsx'
 import TrendFeed from './components/TrendFeed.jsx'
 import IdeaCards from './components/IdeaCards.jsx'
 import VideoStudio from './components/VideoStudio.jsx'
+import IntelligenceRadar from './components/IntelligenceRadar.jsx'
 
 import {
   LayoutDashboard,
@@ -183,11 +184,11 @@ function Sidebar({ step, onNavigate, brand }) {
 function Topbar({ step, brand }) {
 
   const titles = [
-    'Overview',
+    'Marketing intelligence',
     'Brand workspace',
-    'Market intelligence',
-    'Creative lab',
-    'Video studio',
+    'Live Instagram trends',
+    'AI content concepts',
+    'Video production guide',
   ]
 
   return (
@@ -252,63 +253,6 @@ function Topbar({ step, brand }) {
       </div>
 
     </header>
-  )
-}
-
-// ============================================================
-// PAGE HEADER
-// ============================================================
-
-function PageHeader({
-  eyebrow,
-  title,
-  description,
-  number,
-  action,
-}) {
-
-  return (
-    <div className="dashboard-page-header">
-
-      <div className="dashboard-page-header-main">
-
-        <div className="dashboard-page-number">
-          {number}
-        </div>
-
-        <div className="dashboard-page-copy">
-
-          <div className="dashboard-eyebrow">
-
-            <Activity size={12} />
-
-            <span>
-              {eyebrow}
-            </span>
-
-          </div>
-
-          <h1>
-            {title}
-          </h1>
-
-          {description && (
-            <p>
-              {description}
-            </p>
-          )}
-
-        </div>
-
-      </div>
-
-      {action && (
-        <div className="dashboard-page-action">
-          {action}
-        </div>
-      )}
-
-    </div>
   )
 }
 
@@ -427,57 +371,91 @@ function Overview({
   brand,
   trends,
   ideas,
+  videoBlueprint,
   onNavigate,
 }) {
 
-  const brandName =
-    brand?.name || 'your brand'
+  const trendSignals = Array.isArray(trends?.top_hashtags)
+    ? trends.top_hashtags
+    : []
 
   return (
     <div className="overview-page">
 
       {/* HERO */}
 
-      <div className="overview-hero">
-
-        <div>
+      <section className="overview-hero">
+        <div className="overview-hero-copy">
 
           <div className="overview-kicker">
-            <span className="live-dot" />
-            BRANDPULSE WORKSPACE
+            <span className="overview-kicker-mark" />
+            MARKETING INTELLIGENCE WORKSPACE
           </div>
 
           <h1>
-            {brand
-              ? `Good to see you, ${brandName}.`
-              : 'Build your next campaign.'}
+            Marketing intelligence.
+            <br />
+            <span>Built for action.</span>
           </h1>
 
           <p>
-            {brand
-              ? 'Your marketing intelligence, creative ideas and video workflow in one place.'
-              : 'Set up your brand and let BrandPulse turn market signals into content opportunities.'}
+            Discover opportunities, understand relevant trends and turn
+            marketing insight into content your brand can execute.
           </p>
 
+          <div className="overview-hero-actions">
+            <button
+              type="button"
+              className="overview-primary-action"
+              onClick={() => onNavigate(brand ? 2 : 1)}
+            >
+              <Plus size={16} />
+              {brand ? 'Explore trends' : 'Set up your brand'}
+              <ArrowUpRight size={14} />
+            </button>
+            <span>INSIGHT → CONCEPT → PRODUCTION</span>
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="overview-primary-action"
-          onClick={() =>
-            onNavigate(brand ? 2 : 1)
-          }
-        >
+        <div className="overview-hero-visual" aria-hidden="true">
+          <div className="overview-hero-orbit overview-hero-orbit-one" />
+          <div className="overview-hero-orbit overview-hero-orbit-two" />
+          <svg viewBox="0 0 520 230" preserveAspectRatio="none">
+            <path d="M0 151 C70 151 69 75 136 75 S200 179 263 179 322 54 390 54 451 150 520 150" />
+            <path d="M0 173 C73 173 79 105 139 105 S202 198 263 198 330 79 390 79 455 172 520 172" />
+          </svg>
+          <span className="overview-hero-visual-tag">SIGNAL / 01</span>
+          <span className="overview-hero-visual-tag overview-hero-visual-tag-bottom">STRATEGY BEFORE ACTION</span>
+          <div className="overview-hero-visual-core">
+            <Sparkles size={20} />
+          </div>
+        </div>
+      </section>
 
-          <Plus size={16} />
-
-          {brand
-            ? 'Explore trends'
-            : 'Set up brand'}
-
-        </button>
-
-      </div>
+      <section className="overview-radar-panel">
+        <div className="overview-radar-copy">
+          <span className="overview-card-eyebrow">THE BRANDPULSE METHOD</span>
+          <h2>
+            {brand
+              ? `A clearer signal for ${brand.name}.`
+              : 'Find the signal in the noise.'}
+          </h2>
+          <p>
+            Brand context, audience signals and creative direction meet in one
+            focused workspace. Start with what your market is responding to.
+          </p>
+          <div className="overview-radar-legend">
+            <span><i /> Brand context</span>
+            <span><i /> Market signals</span>
+            <span><i /> Content direction</span>
+          </div>
+        </div>
+        <IntelligenceRadar
+          brandName={brand?.name}
+          signals={trendSignals}
+        />
+        <div className="overview-radar-caption">DIAGNOSTIC RADAR / BRANDPULSE</div>
+      </section>
 
       {/* METRICS */}
 
@@ -485,12 +463,12 @@ function Overview({
 
         <OverviewMetric
           icon={<BarChart3 size={17} />}
-          label="Posts analyzed"
-          value={trends ? '20+' : '—'}
+          label="Posts analysed"
+          value={trends?.total_posts ?? '—'}
           description={
             trends
-              ? 'Live Instagram signals'
-              : 'Waiting for brand setup'
+              ? 'Instagram posts in latest analysis'
+              : 'Set up your brand to analyse trends'
           }
           tone="cyan"
         />
@@ -498,11 +476,15 @@ function Overview({
         <OverviewMetric
           icon={<TrendingUp size={17} />}
           label="Market signals"
-          value={trends ? 'Live' : '—'}
+          value={
+            trends
+              ? trendSignals.length
+              : '—'
+          }
           description={
             trends
-              ? 'Current audience activity'
-              : 'No signals yet'
+              ? 'Hashtag signals detected'
+              : 'No trend analysis yet'
           }
           tone="purple"
         />
@@ -521,12 +503,12 @@ function Overview({
 
         <OverviewMetric
           icon={<Play size={17} />}
-          label="Video studio"
-          value={ideas.length ? 'Ready' : '—'}
+          label="Production guide"
+          value={videoBlueprint ? 'Ready' : '—'}
           description={
-            ideas.length
-              ? 'Choose a concept to continue'
-              : 'Create an idea first'
+            videoBlueprint
+              ? 'Your filming plan is prepared'
+              : 'Select a concept to create a guide'
           }
           tone="coral"
         />
@@ -708,23 +690,19 @@ function Overview({
             opportunities before you create.
           </p>
 
-          <div className="overview-insight-points">
-
-            <div>
+          <div className="overview-funnel" aria-label="Marketing workflow from signals to concepts to production">
+            <div className="overview-funnel-layer overview-funnel-layer-one">
               <span>01</span>
-              <p>Discover audience signals</p>
+              <strong>Market signals</strong>
             </div>
-
-            <div>
+            <div className="overview-funnel-layer overview-funnel-layer-two">
               <span>02</span>
-              <p>Generate relevant concepts</p>
+              <strong>Content concepts</strong>
             </div>
-
-            <div>
+            <div className="overview-funnel-layer overview-funnel-layer-three">
               <span>03</span>
-              <p>Turn concepts into Reels</p>
+              <strong>Production guide</strong>
             </div>
-
           </div>
 
         </section>
@@ -1214,6 +1192,7 @@ export default function App() {
           brand={brand}
           trends={trends}
           ideas={ideas}
+          videoBlueprint={videoBlueprint}
           onNavigate={handleNavigate}
         />
       )
@@ -1240,33 +1219,12 @@ export default function App() {
     if (step === 2 && brand) {
 
       return (
-        <>
-          <PageHeader
-            number="02"
-            eyebrow="LIVE MARKET INTELLIGENCE"
-            title={
-              <>
-                Understand what
-                <br />
-                <span>people are watching.</span>
-              </>
-            }
-            description={
-              `Real-time Instagram intelligence mapped around ${brand.name}.`
-            }
-          />
-
-          <TrendFeed
-            brand={brand}
-            trends={trends}
-            onGenerate={
-              handleGenerateIdeas
-            }
-            generating={
-              loadingIdeas
-            }
-          />
-        </>
+        <TrendFeed
+          brand={brand}
+          trends={trends}
+          onGenerate={handleGenerateIdeas}
+          generating={loadingIdeas}
+        />
       )
     }
 
@@ -1277,37 +1235,14 @@ export default function App() {
     if (step === 3) {
 
       return (
-        <>
-          <PageHeader
-            number="03"
-            eyebrow="AI CREATIVE LAB"
-            title={
-              <>
-                Turn signals into
-                <br />
-                <span>content people watch.</span>
-              </>
-            }
-            description="Creative directions generated from the market signals your audience is already responding to."
-          />
-
-          <IdeaCards
-            brand={brand}
-            ideas={ideas}
-            onSelectIdea={
-              handleSelectIdea
-            }
-            loading={
-              loadingVideo
-            }
-            onRegenerate={
-              handleRegenerate
-            }
-            regenerating={
-              regenerating
-            }
-          />
-        </>
+        <IdeaCards
+          brand={brand}
+          ideas={ideas}
+          onSelectIdea={handleSelectIdea}
+          loading={loadingVideo}
+          onRegenerate={handleRegenerate}
+          regenerating={regenerating}
+        />
       )
     }
 
@@ -1318,29 +1253,12 @@ export default function App() {
     if (step === 4) {
 
       return (
-        <>
-          <PageHeader
-            number="04"
-            eyebrow="VIDEO GUIDE / CREATIVE STUDIO"
-            title={
-              <>
-                Turn the concept
-                <br />
-                <span>into a real Reel.</span>
-              </>
-            }
-            description="Build, shoot and edit your Reel using the creative framework generated by BrandPulse."
-          />
-
-          <VideoStudio
-            brand={brand}
-            idea={selectedIdea}
-            blueprint={videoBlueprint}
-            onStartOver={
-              handleStartOver
-            }
-          />
-        </>
+        <VideoStudio
+          brand={brand}
+          idea={selectedIdea}
+          blueprint={videoBlueprint}
+          onStartOver={handleStartOver}
+        />
       )
     }
 
